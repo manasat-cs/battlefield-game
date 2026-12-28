@@ -55,13 +55,48 @@ body.touch .touch{display:block}
 #btnReload{bottom:200px;left:104px;font-size:15px}
 #lookArea{position:fixed;inset:0;z-index:3;display:none}
 body.touch #lookArea{display:block}
+#loader{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(ellipse at center,#3a2c18,#171008);text-align:center;padding:20px}
+#loader .spin{width:54px;height:54px;border-radius:50%;border:6px solid rgba(255,205,120,.25);border-top-color:#f2a03d;animation:bfspin 1s linear infinite}
+@keyframes bfspin{to{transform:rotate(360deg)}}
+#loaderTitle{font-size:26px;font-weight:900;color:#ffd98a}
+#loaderMsg{font-size:16px;line-height:1.9;color:#f3ead8;max-width:420px}
+#loaderErr{display:none;flex-direction:column;align-items:center;gap:14px}
 @media(max-width:640px){#minimap{width:76px;height:76px}#ammo{font-size:26px}#techBtn{top:auto;bottom:190px;font-size:12px;padding:7px 12px}}
 </style>
 <script type="importmap">
-{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}
+{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}
 </script>
 </head>
 <body>
+<div id="loader">
+  <div id="loaderSpin" class="spin"></div>
+  <div id="loaderTitle">⚔️ ساحة المعركة</div>
+  <div id="loaderMsg">جاري تحميل اللعبة...<br>لو النت ضعيف ممكن تاخد شوية وقت، اصبر عليها.</div>
+  <div id="loaderErr">
+    <div id="loaderErrMsg" style="font-size:16px;line-height:1.9;color:#ffb0a0"></div>
+    <button class="btn" onclick="location.reload()">حاول مرة تانية</button>
+  </div>
+</div>
+<script>
+window.__bfReady=false;
+window.__bfFail=function(msg){
+  if(window.__bfReady)return;
+  var sp=document.getElementById('loaderSpin');if(sp)sp.style.display='none';
+  var m=document.getElementById('loaderMsg');if(m)m.style.display='none';
+  var e=document.getElementById('loaderErr');if(e)e.style.display='flex';
+  var em=document.getElementById('loaderErrMsg');
+  if(em)em.textContent=msg||'حصلت مشكلة أثناء تحميل اللعبة.';
+};
+window.addEventListener('error',function(ev){
+  if(!window.__bfReady)window.__bfFail('حصل خطأ أثناء التحميل. تأكد من النت وحاول مرة تانية.');
+},true);
+window.addEventListener('unhandledrejection',function(){
+  if(!window.__bfReady)window.__bfFail('حصل خطأ أثناء التحميل. تأكد من النت وحاول مرة تانية.');
+});
+setTimeout(function(){
+  if(!window.__bfReady)window.__bfFail('التحميل طول شديد، غالبًا النت ضعيف. قرّب من الشبكة وحاول مرة تانية.');
+},45000);
+</script>
 <div id="game"></div>
 <div id="lookArea"></div>
 <div id="dmg"></div>
@@ -103,11 +138,11 @@ body.touch #lookArea{display:block}
       <li><b>Ambient occlusion:</b> تظليل مخبوز في الخامات (زوايا وفواصل أغمق) — ليست SSAO لحظية.</li>
       <li><b>Soft directional shadows:</b> ظلال شمس ناعمة الحواف PCFSoft.</li>
       <li><b>Subsurface scattering:</b> تقريب — توهج خلفي دافئ على جلد الجنود والمصابيح الكهرمانية، ليس محاكاة فيزيائية كاملة.</li>
-      <li><b>Planar reflection:</b> بركة ماء في الساحة تعكس المشهد فعليًا (Reflector).</li>
+      <li><b>Planar reflection:</b> بركة ماء في الساحة تعكس المشهد فعليًا (Reflector) في وضع الجودة العالية؛ على التلفون سطح لامع خفيف بدلها عشان الأداء.</li>
       <li><b>Water caustics:</b> شيدر كاوستكس متحرك على قاع البركة.</li>
       <li><b>Fresnel rim light:</b> لمعة حواف على خوذ الجنود وعدسة المنظار.</li>
       <li><b>Volumetric fog:</b> تقريب — ضباب أسّي + أعمدة ضوء وغبار عائم، ليس حجمًا حقيقيًا.</li>
-      <li><b>Emissive bloom:</b> توهج وميض الفوهة والانفجارات والمصابيح.</li>
+      <li><b>Emissive bloom:</b> توهج وميض الفوهة والانفجارات والمصابيح في وضع الجودة العالية؛ مقفول على التلفون عشان الأداء.</li>
       <li><b>ACES filmic tone mapping:</b> تدرّج لوني سينمائي على الصورة كلها.</li>
     </ol>
     <div style="text-align:center"><button class="btn" id="techClose">رجوع للمعركة</button></div>
@@ -134,10 +169,26 @@ const $=id=>document.getElementById(id);
 const isTouch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
 if(isTouch)document.body.classList.add('touch');
 const rand=(a,b)=>a+Math.random()*(b-a);
+// جودة خفيفة تلقائيًا على التلفونات: بلا bloom، دقة أقل، ظلال أصغر
+const isMobile=isTouch||innerWidth<820||/Android|iPhone|iPad/i.test(navigator.userAgent);
+const quality={tier:isMobile?'low':'high',bloom:!isMobile,reflector:!isMobile,
+  pixelRatio:isMobile?1:Math.min(devicePixelRatio,1.6),shadowSize:isMobile?1024:2048,step:0};
 
 // ---------- renderer / scene ----------
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
+let renderer;
+try{
+  renderer=new THREE.WebGLRenderer({antialias:!isMobile,powerPreference:'high-performance',
+    failIfMajorPerformanceCaveat:false});
+}catch(e){
+  window.__bfFail&&window.__bfFail('جهازك أو متصفحك ما داعم رسوميات WebGL اللازمة للعبة. جرّب متصفح كروم محدّث.');
+  throw e;
+}
+renderer.domElement.addEventListener('webglcontextlost',e=>{
+  e.preventDefault();window.__bfReady=false;
+  const l=$('loader');if(l)l.style.display='flex';
+  window.__bfFail('الرسوميات وقفت بسبب ضغط على الجهاز. اقفل التطبيقات التانية وحاول مرة تانية.');
+});
+renderer.setPixelRatio(quality.pixelRatio);
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;           // 5 soft shadows
@@ -153,7 +204,7 @@ camera.position.set(0,1.7,34);
 
 const sun=new THREE.DirectionalLight(0xffe3b0,2.25);
 sun.position.set(45,55,20); sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);
+sun.shadow.mapSize.set(quality.shadowSize,quality.shadowSize);
 sun.shadow.camera.left=-60;sun.shadow.camera.right=60;sun.shadow.camera.top=60;sun.shadow.camera.bottom=-60;
 sun.shadow.camera.far=160; sun.shadow.bias=-0.0004; sun.shadow.radius=4;
 scene.add(sun);
@@ -334,8 +385,11 @@ const tank=new THREE.Group();
 }
 
 // puddle: planar reflection (7) + caustics shader (8)
-const puddle=new Reflector(new THREE.CircleGeometry(4.6,36),
-  {clipBias:.003,textureWidth:512,textureHeight:512,color:0xcbb894});
+const puddle=quality.reflector
+  ?new Reflector(new THREE.CircleGeometry(4.6,36),
+    {clipBias:.003,textureWidth:512,textureHeight:512,color:0xcbb894})
+  :new THREE.Mesh(new THREE.CircleGeometry(4.6,36),
+    new THREE.MeshStandardMaterial({color:0x9a8a68,roughness:.12,metalness:.85}));
 puddle.rotation.x=-Math.PI/2;puddle.position.set(3,.06,-4);scene.add(puddle);
 const caustics=new THREE.Mesh(new THREE.CircleGeometry(4.6,36),new THREE.ShaderMaterial({
   transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
@@ -380,7 +434,7 @@ for(let i=0;i<6;i++){
   s.position.set(rand(-30,30),12,rand(-35,25));s.rotation.z=.5;s.rotation.x=.2;scene.add(s);
 }
 const dustGeo=new THREE.BufferGeometry();
-{const pts=[];for(let i=0;i<700;i++)pts.push(rand(-45,45),rand(.2,9),rand(-45,45));
+{const pts=[];for(let i=0;i<(isMobile?220:700);i++)pts.push(rand(-45,45),rand(.2,9),rand(-45,45));
  dustGeo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));}
 const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xe8cf9e,size:.07,
   transparent:true,opacity:.55,depthWrite:false}));
@@ -395,16 +449,19 @@ for(const[x,z]of[[-13,-13],[14,5],[-5,17],[7,-25]]){
   lamp.position.set(x,3.7,z);scene.add(lamp);
   const glow=new THREE.Mesh(new THREE.SphereGeometry(.42,14,12),fresnelMat(0xff8a30,.9));
   glow.position.copy(lamp.position);scene.add(glow);
-  const pl=new THREE.PointLight(0xff9a4a,6,13);pl.position.copy(lamp.position);scene.add(pl);
+  if(!isMobile){const pl=new THREE.PointLight(0xff9a4a,6,13);pl.position.copy(lamp.position);scene.add(pl);}
 }
 // ---------- post: bloom (11) ----------
-const composer=new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene,camera));
-const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.55,.65,.82);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
+let composer=null,bloom=null;
+if(quality.bloom){
+  composer=new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene,camera));
+  bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.55,.65,.82);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);});
+  renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight);});
 
 // ---------- audio (generated) ----------
 let AC=null;
@@ -742,7 +799,19 @@ function collide(pos,r){
 
 // ---------- main loop ----------
 const clock=new THREE.Clock();
-let tankT=0,mmT=0;
+let tankT=0,mmT=0,framesRendered=0,fpsFrames=0,fpsTime=0;
+function stepDownQuality(){
+  quality.step++;
+  if(quality.step===1&&composer){composer=null;bloom=null;quality.bloom=false;}
+  else if(quality.step===2||(quality.step===1&&!composer)){
+    quality.pixelRatio=Math.max(.75,quality.pixelRatio*.8);
+    renderer.setPixelRatio(quality.pixelRatio);renderer.setSize(innerWidth,innerHeight);
+  }else{
+    renderer.shadowMap.enabled=false;sun.castShadow=false;
+    scene.traverse(o=>{if(o.material)o.material.needsUpdate=true;});
+  }
+  banner('تم تخفيف الجودة تلقائيًا عشان اللعبة تمشي سلسة');
+}
 function animate(){
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.05);
@@ -862,12 +931,23 @@ function animate(){
       p.m.material.opacity=Math.max(0,p.t/p.maxT);}
     if(p.t<=0){scene.remove(p.m);particles.splice(i,1);}}
 
-  composer.render();
+  if(composer)composer.render();else renderer.render(scene,camera);
+  framesRendered++;
+  if(framesRendered===3&&!window.__bfReady){
+    window.__bfReady=true;
+    const l=$('loader');if(l)l.style.display='none';
+  }
+  // مراقب أداء: لو الإطارات بطيئة نخفف الجودة خطوة خطوة
+  if(playing){fpsFrames++;fpsTime+=dt;
+    if(fpsTime>=3){
+      const fps=fpsFrames/fpsTime;fpsFrames=0;fpsTime=0;
+      if(fps<24&&quality.step<3)stepDownQuality();
+    }}
 }
 updateHUD();
 animate();
 // test hook
-window.__game={start:startGame,shoot,scene,renderer,composer,camera,bloom,sky,caustics,puddle,state:()=>({playing,wave,score,kills,
+window.__game={start:startGame,shoot,scene,renderer,composer,camera,bloom,sky,caustics,puddle,quality,state:()=>({playing,wave,score,kills,
   enemies:enemies.filter(e=>e.hp>0).length,hp:player.hp,ammo:player.ammo})};
 if(location.search.includes('autostart'))setTimeout(()=>{startGame();
   player.pos.set(0,1.7,20);},400);
